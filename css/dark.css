@@ -57,6 +57,8 @@
 [data-theme="dark"] .card,
 [data-theme="dark"] .quality-card,
 [data-theme="dark"] .format-card,
+[data-theme="dark"] .bg-remove-card,
+[data-theme="dark"] .enhance-card,
 [data-theme="dark"] .url-import,
 [data-theme="dark"] .stat-card,
 [data-theme="dark"] .image-card,
@@ -114,6 +116,16 @@
   border-color: var(--border);
 }
 
+[data-theme="dark"] .preview-box img.transparent-preview {
+  background-color: #0f172a;
+
+  background-image:
+    linear-gradient(45deg, #1e293b 25%, transparent 25%),
+    linear-gradient(-45deg, #1e293b 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #1e293b 75%),
+    linear-gradient(-45deg, transparent 75%, #1e293b 75%);
+}
+
 /* ==========================================================
     INFO BOX
 ========================================================== */
@@ -136,6 +148,22 @@
   background: var(--surface);
 
   color: var(--text);
+}
+
+[data-theme="dark"] .bg-toggle-btn {
+  background: #0f172a;
+}
+
+[data-theme="dark"] .enhance-toggle-btn {
+  background: #0f172a;
+}
+
+[data-theme="dark"] .enhance-toggle-btn.active {
+  background: rgba(99, 102, 241, 0.18);
+}
+
+[data-theme="dark"] .bg-toggle-btn.active {
+  background: rgba(16, 185, 129, 0.15);
 }
 
 /* ==========================================================
@@ -200,6 +228,8 @@ body,
 .card,
 .quality-card,
 .format-card,
+.bg-remove-card,
+.enhance-card,
 .url-import,
 .stat-card,
 .image-card,
@@ -212,4 +242,31 @@ footer {
     border-color 0.3s ease,
     box-shadow 0.3s ease,
     transform 0.3s ease;
+}
+
+[data-theme="dark"] .preview-modal-content {
+  background: var(--surface);
+}
+
+[data-theme="dark"] .preview-modal-body {
+  background: #0f172a;
+}
+
+[data-theme="dark"] .preview-modal-compare,
+[data-theme="dark"] .preview-modal-close {
+  background: #0f172a;
+
+  color: var(--text);
+
+  border-color: var(--border);
+}
+
+[data-theme="dark"] .preview-modal-body img.transparent-preview {
+  background-color: #0f172a;
+
+  background-image:
+    linear-gradient(45deg, #1e293b 25%, transparent 25%),
+    linear-gradient(-45deg, #1e293b 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #1e293b 75%),
+    linear-gradient(-45deg, transparent 75%, #1e293b 75%);
 }

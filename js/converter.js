@@ -17,7 +17,19 @@ class ImageConverter {
 
         this.formatSelect = document.getElementById("outputFormat");
 
+        this.removeBgToggle = document.getElementById("removeBgToggle");
+
+        this.bgRemoveStatus = document.getElementById("bgRemoveStatus");
+
+        this.enhanceSelect = document.getElementById("enhanceMode");
+
+        this.activePreviewImage = null;
+
+        this.showingOriginalInModal = false;
+
         this.bindEvents();
+
+        this.initPreviewModal();
 
     }
 
@@ -34,6 +46,100 @@ class ImageConverter {
                     this.qualitySlider.value + "%";
 
             });
+
+        }
+
+        if (this.removeBgToggle) {
+
+            this.removeBgToggle.addEventListener("change", async () => {
+
+                if (this.removeBgToggle.checked && this.formatSelect) {
+
+                    const fmt = this.formatSelect.value;
+
+                    if (fmt === "jpeg" || fmt === "bmp") {
+
+                        this.formatSelect.value = "png";
+
+                    }
+
+                }
+
+                this.setBgStatus(
+                    this.removeBgToggle.checked
+                        ? "Active: AI high-res cutout enabled"
+                        : "AI high-res cutout (PNG/WebP recommended)"
+                );
+
+                if (this.images.length) {
+
+                    await this.reconvertAll(this.removeBgToggle.checked, null);
+
+                }
+
+            });
+
+        }
+
+        if (this.enhanceSelect) {
+
+            this.enhanceSelect.addEventListener("change", async () => {
+
+                if (this.images.length) {
+
+                    await this.reconvertAll(null, this.getEnhanceMode());
+
+                }
+
+            });
+
+        }
+
+    }
+
+    getEnhanceMode() {
+
+        return this.enhanceSelect ? this.enhanceSelect.value : "none";
+
+    }
+
+    getEnhanceLabel(mode) {
+
+        const labels = {
+            hdr: "HDR",
+            upscale2x: "2× Upscale",
+            hdr_upscale2x: "HDR + 2×"
+        };
+
+        return labels[mode] || "";
+
+    }
+
+    getStatusLabel(image) {
+
+        const parts = [];
+
+        if (image.bgRemoved) parts.push("BG Removed");
+
+        const enhanceLabel = this.getEnhanceLabel(image.enhanceMode);
+
+        if (enhanceLabel) parts.push(enhanceLabel);
+
+        return parts.length ? parts.join(" • ") : "Converted";
+
+    }
+
+    isRemoveBgEnabled() {
+
+        return Boolean(this.removeBgToggle && this.removeBgToggle.checked);
+
+    }
+
+    setBgStatus(message) {
+
+        if (this.bgRemoveStatus) {
+
+            this.bgRemoveStatus.textContent = message;
 
         }
 
@@ -136,13 +242,74 @@ class ImageConverter {
 
     }
 
-    async processImage(file) {
+    async processImage(file, overrideBgRemoved = null, overrideEnhanceMode = null) {
 
-        const image = await this.loadImage(file);
+        if (window.uiManager) {
+
+            window.uiManager.removeEmptyState();
+
+        }
+
+        const removeBg = overrideBgRemoved !== null
+            ? overrideBgRemoved
+            : this.isRemoveBgEnabled();
+
+        const enhanceMode = overrideEnhanceMode !== null
+            ? overrideEnhanceMode
+            : this.getEnhanceMode();
+
+        let sourceForCanvas = file;
+
+        let bgRemoved = false;
+
+        let placeholderCard = null;
+
+        if (removeBg && window.backgroundRemover) {
+
+            placeholderCard = this.createProcessingCard(file.name);
+
+            this.container.appendChild(placeholderCard);
+
+            try {
+
+                sourceForCanvas = await window.backgroundRemover.removeBackground(
+                    file,
+                    (message, percent) => {
+
+                        this.setBgStatus(message);
+
+                        this.updateProcessingCard(placeholderCard, message, percent);
+
+                    }
+                );
+
+                bgRemoved = true;
+
+                this.setBgStatus("Active: AI high-res cutout enabled");
+
+            } catch (error) {
+
+                console.error("Background removal failed:", error);
+
+                this.setBgStatus("AI cutout failed — converted original image");
+
+            }
+
+            if (placeholderCard && placeholderCard.parentNode) {
+
+                placeholderCard.remove();
+
+            }
+
+        }
+
+        const image = await this.loadImage(sourceForCanvas);
 
         const result = await this.convertImage(
             image,
-            file
+            file,
+            bgRemoved,
+            enhanceMode
         );
 
         this.images.push(result);
@@ -154,6 +321,58 @@ class ImageConverter {
             window.statsManager.update(this.images);
 
         }
+
+    }
+
+    createProcessingCard(fileName) {
+
+        const card = document.createElement("div");
+
+        card.className = "image-card fade-in processing-card";
+
+        card.innerHTML = `
+
+            <div class="image-header">
+
+                <div class="image-name">${fileName}</div>
+
+                <div class="image-status processing">
+
+                    <i class="fa-solid fa-spinner fa-spin"></i>
+
+                    <span>Removing BG...</span>
+
+                </div>
+
+            </div>
+
+            <div class="progress-wrapper" style="padding-top: 20px;">
+
+                <div class="progress-bar">
+
+                    <div class="progress" style="width: 10%"></div>
+
+                </div>
+
+            </div>
+
+        `;
+
+        return card;
+
+    }
+
+    updateProcessingCard(card, message, percent) {
+
+        if (!card) return;
+
+        const label = card.querySelector(".image-status span");
+
+        const bar = card.querySelector(".progress");
+
+        if (label) label.textContent = message;
+
+        if (bar) bar.style.width = `${percent}%`;
 
     }
 
@@ -183,17 +402,43 @@ class ImageConverter {
 
     }
 
-    async convertImage(image, file) {
+    async convertImage(image, file, bgRemoved = false, enhanceMode = "none") {
+
+        let drawSource = image;
+
+        if (enhanceMode !== "none" && window.imageEnhancer) {
+
+            drawSource = window.imageEnhancer.process(image, enhanceMode);
+
+        }
 
         const canvas = document.createElement("canvas");
 
-        canvas.width = image.width;
+        const width = drawSource.naturalWidth || drawSource.width;
 
-        canvas.height = image.height;
+        const height = drawSource.naturalHeight || drawSource.height;
+
+        canvas.width = width;
+
+        canvas.height = height;
 
         const ctx = canvas.getContext("2d");
 
-        ctx.drawImage(image, 0, 0);
+        ctx.imageSmoothingEnabled = true;
+
+        ctx.imageSmoothingQuality = "high";
+
+        const format = this.getOutputFormat();
+
+        if (bgRemoved && (format === "jpeg" || format === "bmp")) {
+
+            ctx.fillStyle = "#ffffff";
+
+            ctx.fillRect(0, 0, width, height);
+
+        }
+
+        ctx.drawImage(drawSource, 0, 0, width, height);
 
         const mimeType = this.getOutputMimeType();
 
@@ -246,6 +491,10 @@ class ImageConverter {
 
             outputLabel: outputLabel,
 
+            bgRemoved: bgRemoved,
+
+            enhanceMode: enhanceMode,
+
             saving: this.calculateSaving(
 
                 file.size,
@@ -286,7 +535,7 @@ class ImageConverter {
 
     }
 
-    renderCard(image) {
+    createCardElement(image) {
 
         const card = document.createElement("div");
 
@@ -306,7 +555,7 @@ class ImageConverter {
 
                     <i class="fa-solid fa-circle-check"></i>
 
-                    Converted
+                    <span>${this.getStatusLabel(image)}</span>
 
                 </div>
 
@@ -342,6 +591,8 @@ class ImageConverter {
                     <img
                         src="${image.convertedURL}"
                         alt="Converted Image"
+                        title="Click to preview full image"
+                        class="converted-preview-img ${image.bgRemoved ? "transparent-preview" : ""}"
                     >
 
                 </div>
@@ -398,6 +649,30 @@ class ImageConverter {
             <div class="image-footer">
 
                 <button
+                    class="enhance-toggle-btn ${image.enhanceMode && image.enhanceMode !== "none" ? "active" : ""}"
+                    data-id="${image.id}"
+                    title="Cycle HDR / Upscale mode for this image"
+                >
+
+                    <i class="fa-solid fa-wand-sparkles"></i>
+
+                    <span>${this.getEnhanceLabel(image.enhanceMode) || "HDR / 2×"}</span>
+
+                </button>
+
+                <button
+                    class="bg-toggle-btn ${image.bgRemoved ? "active" : ""}"
+                    data-id="${image.id}"
+                    title="${image.bgRemoved ? "Restore Original Background" : "Remove Background"}"
+                >
+
+                    <i class="fa-solid ${image.bgRemoved ? "fa-rotate-left" : "fa-eraser"}"></i>
+
+                    <span>${image.bgRemoved ? "Restore BG" : "Remove BG"}</span>
+
+                </button>
+
+                <button
                     class="download-btn"
                     data-id="${image.id}"
                 >
@@ -421,19 +696,66 @@ class ImageConverter {
 
         `;
 
-        this.container.appendChild(card);
-
         this.bindCardEvents(card, image);
+
+        return card;
+
+    }
+
+    renderCard(image) {
+
+        const card = this.createCardElement(image);
+
+        this.container.appendChild(card);
 
     }
 
     bindCardEvents(card, image) {
+
+        const enhanceToggleButton =
+            card.querySelector(".enhance-toggle-btn");
+
+        const bgToggleButton =
+            card.querySelector(".bg-toggle-btn");
+
+        const convertedPreviewImg =
+            card.querySelector(".converted-preview-img");
 
         const downloadButton =
             card.querySelector(".download-btn");
 
         const deleteButton =
             card.querySelector(".delete-btn");
+
+        if (enhanceToggleButton) {
+
+            enhanceToggleButton.addEventListener("click", () => {
+
+                this.toggleCardEnhance(image.id);
+
+            });
+
+        }
+
+        if (convertedPreviewImg) {
+
+            convertedPreviewImg.addEventListener("click", () => {
+
+                this.openPreviewModal(image);
+
+            });
+
+        }
+
+        if (bgToggleButton) {
+
+            bgToggleButton.addEventListener("click", () => {
+
+                this.toggleCardBackground(image.id);
+
+            });
+
+        }
 
         downloadButton.addEventListener("click", () => {
 
@@ -446,6 +768,395 @@ class ImageConverter {
             this.removeImage(image.id);
 
         });
+
+    }
+
+    async toggleCardBackground(id) {
+
+        const index = this.images.findIndex(img => img.id === id);
+
+        if (index === -1) return;
+
+        const currentImage = this.images[index];
+
+        const targetBgRemoved = !currentImage.bgRemoved;
+
+        if (targetBgRemoved && this.formatSelect) {
+
+            const fmt = this.formatSelect.value;
+
+            if (fmt === "jpeg" || fmt === "bmp") {
+
+                this.formatSelect.value = "png";
+
+                this.images[index].bgRemoved = true;
+
+                await this.reconvertAll();
+
+                return;
+
+            }
+
+        }
+
+        const card = this.container.querySelector(`[data-id="${id}"]`);
+
+        const bgBtn = card ? card.querySelector(".bg-toggle-btn") : null;
+
+        const downloadBtn = card ? card.querySelector(".download-btn") : null;
+
+        const statusEl = card ? card.querySelector(".image-status") : null;
+
+        const progressBar = card ? card.querySelector(".progress") : null;
+
+        if (bgBtn) bgBtn.disabled = true;
+
+        if (downloadBtn) downloadBtn.disabled = true;
+
+        if (statusEl) {
+
+            statusEl.classList.add("processing");
+
+            statusEl.innerHTML = `
+                <i class="fa-solid fa-spinner fa-spin"></i>
+                <span>${targetBgRemoved ? "Removing BG..." : "Restoring..."}</span>
+            `;
+
+        }
+
+        if (progressBar) {
+
+            progressBar.style.width = "15%";
+
+        }
+
+        let sourceForCanvas = currentImage.originalFile;
+
+        let bgRemoved = false;
+
+        if (targetBgRemoved && window.backgroundRemover) {
+
+            try {
+
+                sourceForCanvas = await window.backgroundRemover.removeBackground(
+                    currentImage.originalFile,
+                    (message, percent) => {
+
+                        if (statusEl) {
+
+                            const span = statusEl.querySelector("span");
+
+                            if (span) span.textContent = message;
+
+                        }
+
+                        if (progressBar) {
+
+                            progressBar.style.width = `${percent}%`;
+
+                        }
+
+                    }
+                );
+
+                bgRemoved = true;
+
+            } catch (error) {
+
+                console.error("Background removal failed:", error);
+
+                this.setBgStatus("AI cutout failed for this image");
+
+                bgRemoved = false;
+
+            }
+
+        }
+
+        const loadedImg = await this.loadImage(sourceForCanvas);
+
+        const updatedResult = await this.convertImage(
+            loadedImg,
+            currentImage.originalFile,
+            bgRemoved,
+            currentImage.enhanceMode || "none"
+        );
+
+        updatedResult.id = currentImage.id;
+
+        this.images[index] = updatedResult;
+
+        if (card) {
+
+            const newCard = this.createCardElement(updatedResult);
+
+            card.replaceWith(newCard);
+
+        }
+
+        if (window.statsManager) {
+
+            window.statsManager.update(this.images);
+
+        }
+
+    }
+
+    async toggleCardEnhance(id) {
+
+        const index = this.images.findIndex(img => img.id === id);
+
+        if (index === -1) return;
+
+        const currentImage = this.images[index];
+
+        const modes = ["none", "hdr", "upscale2x", "hdr_upscale2x"];
+
+        const nextIndex = (modes.indexOf(currentImage.enhanceMode || "none") + 1) % modes.length;
+
+        const targetEnhanceMode = modes[nextIndex];
+
+        const card = this.container.querySelector(`[data-id="${id}"]`);
+
+        const enhanceBtn = card ? card.querySelector(".enhance-toggle-btn") : null;
+
+        const bgBtn = card ? card.querySelector(".bg-toggle-btn") : null;
+
+        const downloadBtn = card ? card.querySelector(".download-btn") : null;
+
+        const statusEl = card ? card.querySelector(".image-status") : null;
+
+        if (enhanceBtn) enhanceBtn.disabled = true;
+
+        if (bgBtn) bgBtn.disabled = true;
+
+        if (downloadBtn) downloadBtn.disabled = true;
+
+        if (statusEl) {
+
+            statusEl.classList.add("processing");
+
+            statusEl.innerHTML = `
+                <i class="fa-solid fa-spinner fa-spin"></i>
+                <span>${targetEnhanceMode === "none" ? "Restoring..." : "Enhancing..."}</span>
+            `;
+
+        }
+
+        await new Promise(resolve => setTimeout(resolve, 20));
+
+        let sourceForCanvas = currentImage.originalFile;
+
+        if (currentImage.bgRemoved && window.backgroundRemover) {
+
+            try {
+
+                sourceForCanvas = await window.backgroundRemover.removeBackground(currentImage.originalFile);
+
+            } catch (error) {
+
+                console.error("Failed to reuse background cutout:", error);
+
+            }
+
+        }
+
+        const loadedImg = await this.loadImage(sourceForCanvas);
+
+        const updatedResult = await this.convertImage(
+            loadedImg,
+            currentImage.originalFile,
+            currentImage.bgRemoved,
+            targetEnhanceMode
+        );
+
+        updatedResult.id = currentImage.id;
+
+        this.images[index] = updatedResult;
+
+        if (card) {
+
+            const newCard = this.createCardElement(updatedResult);
+
+            card.replaceWith(newCard);
+
+        }
+
+        if (window.statsManager) {
+
+            window.statsManager.update(this.images);
+
+        }
+
+    }
+
+    /* ==========================================
+        PREVIEW MODAL
+    ========================================== */
+
+    initPreviewModal() {
+
+        const modal = document.getElementById("previewModal");
+
+        const backdrop = document.getElementById("previewModalBackdrop");
+
+        const closeBtn = document.getElementById("previewModalClose");
+
+        const compareBtn = document.getElementById("previewModalCompare");
+
+        const downloadBtn = document.getElementById("previewModalDownload");
+
+        if (!modal) return;
+
+        if (backdrop) {
+
+            backdrop.addEventListener("click", () => this.closePreviewModal());
+
+        }
+
+        if (closeBtn) {
+
+            closeBtn.addEventListener("click", () => this.closePreviewModal());
+
+        }
+
+        if (compareBtn) {
+
+            compareBtn.addEventListener("click", () => {
+
+                if (!this.activePreviewImage) return;
+
+                this.showingOriginalInModal = !this.showingOriginalInModal;
+
+                this.renderPreviewModalImage();
+
+            });
+
+        }
+
+        if (downloadBtn) {
+
+            downloadBtn.addEventListener("click", () => {
+
+                if (this.activePreviewImage) {
+
+                    this.downloadImage(this.activePreviewImage);
+
+                }
+
+            });
+
+        }
+
+        document.addEventListener("keydown", (e) => {
+
+            if (e.key === "Escape" && modal.classList.contains("open")) {
+
+                this.closePreviewModal();
+
+            }
+
+        });
+
+    }
+
+    openPreviewModal(image) {
+
+        const modal = document.getElementById("previewModal");
+
+        if (!modal || !image) return;
+
+        this.activePreviewImage = image;
+
+        this.showingOriginalInModal = false;
+
+        this.renderPreviewModalImage();
+
+        modal.classList.add("open");
+
+        modal.setAttribute("aria-hidden", "false");
+
+        document.body.style.overflow = "hidden";
+
+    }
+
+    renderPreviewModalImage() {
+
+        const image = this.activePreviewImage;
+
+        if (!image) return;
+
+        const titleEl = document.getElementById("previewModalTitle");
+
+        const metaEl = document.getElementById("previewModalMeta");
+
+        const imgEl = document.getElementById("previewModalImg");
+
+        const compareBtn = document.getElementById("previewModalCompare");
+
+        const showingOriginal = this.showingOriginalInModal;
+
+        if (titleEl) {
+
+            titleEl.textContent = image.name;
+
+        }
+
+        if (metaEl) {
+
+            const extraParts = [];
+
+            if (image.bgRemoved) extraParts.push("BG Removed");
+
+            const enhanceLabel = this.getEnhanceLabel(image.enhanceMode);
+
+            if (enhanceLabel) extraParts.push(enhanceLabel);
+
+            const extraText = extraParts.length ? ` • ${extraParts.join(" • ")}` : "";
+
+            metaEl.textContent = showingOriginal
+                ? `Original (${image.sourceLabel}) • ${this.formatSize(image.originalSize)}`
+                : `${image.outputLabel} • ${this.formatSize(image.convertedSize)}${extraText}`;
+
+        }
+
+        if (imgEl) {
+
+            imgEl.src = showingOriginal ? image.originalURL : image.convertedURL;
+
+            imgEl.classList.toggle("transparent-preview", !showingOriginal && Boolean(image.bgRemoved));
+
+        }
+
+        if (compareBtn) {
+
+            const span = compareBtn.querySelector("span");
+
+            if (span) {
+
+                span.textContent = showingOriginal ? "Result" : "Original";
+
+            }
+
+            compareBtn.classList.toggle("active", showingOriginal);
+
+        }
+
+    }
+
+    closePreviewModal() {
+
+        const modal = document.getElementById("previewModal");
+
+        if (!modal) return;
+
+        modal.classList.remove("open");
+
+        modal.setAttribute("aria-hidden", "true");
+
+        this.activePreviewImage = null;
+
+        document.body.style.overflow = "";
 
     }
 
@@ -529,19 +1240,23 @@ class ImageConverter {
         RECONVERT ALL
     ========================================== */
 
-    async reconvertAll() {
+    async reconvertAll(forceBgState = null, forceEnhanceMode = null) {
 
         if (!this.images.length) return;
 
-        const files = this.images.map(
-
-            image => image.originalFile
-
-        );
+        const items = this.images.map(image => ({
+            file: image.originalFile,
+            bgRemoved: forceBgState !== null ? forceBgState : image.bgRemoved,
+            enhanceMode: forceEnhanceMode !== null ? forceEnhanceMode : (image.enhanceMode || "none")
+        }));
 
         this.clearAll();
 
-        await this.addImages(files);
+        for (const item of items) {
+
+            await this.processImage(item.file, item.bgRemoved, item.enhanceMode);
+
+        }
 
     }
 

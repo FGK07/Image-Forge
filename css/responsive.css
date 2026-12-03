@@ -199,7 +199,9 @@
     padding: 20px;
   }
 
-  .download-btn {
+  .download-btn,
+  .bg-toggle-btn,
+  .enhance-toggle-btn {
     width: 100%;
 
     justify-content: center;
@@ -262,6 +264,14 @@
   }
 
   .format-card {
+    padding: 20px;
+  }
+
+  .bg-remove-card {
+    padding: 20px;
+  }
+
+  .enhance-card {
     padding: 20px;
   }
 
