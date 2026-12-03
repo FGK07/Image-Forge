@@ -208,6 +208,70 @@
 
                 </div>
 
+                <div class="bg-remove-card">
+
+                    <div class="bg-remove-header">
+
+                        <span>
+
+                            <i class="fa-solid fa-eraser"></i>
+
+                            Auto Remove Background
+
+                        </span>
+
+                        <label class="toggle-switch" for="removeBgToggle">
+
+                            <input type="checkbox" id="removeBgToggle">
+
+                            <span class="toggle-slider"></span>
+
+                        </label>
+
+                    </div>
+
+                    <p class="bg-remove-desc" id="bgRemoveStatus">
+
+                        AI high-res cutout (PNG/WebP recommended)
+
+                    </p>
+
+                </div>
+
+                <div class="enhance-card">
+
+                    <div class="enhance-header">
+
+                        <span>
+
+                            <i class="fa-solid fa-wand-sparkles"></i>
+
+                            HDR / Upscale
+
+                        </span>
+
+                    </div>
+
+                    <div class="format-select-wrapper">
+
+                        <select id="enhanceMode">
+
+                            <option value="none" selected>Off (Original)</option>
+
+                            <option value="hdr">HDR Enhance</option>
+
+                            <option value="upscale2x">Upscale 2× Crisp</option>
+
+                            <option value="hdr_upscale2x">HDR + Upscale 2×</option>
+
+                        </select>
+
+                        <i class="fa-solid fa-chevron-down"></i>
+
+                    </div>
+
+                </div>
+
             </div>
 
         </section>
@@ -333,8 +397,69 @@
                 Made with Kuncoro Ganteng Banget ❤️ using HTML, CSS & Vanilla JavaScript
 
             </p>
+              <p>
+
+                Made with Haikal expert Dev using HTML, CSS and AI PROMT GOAT🐐
+
+            </p>
 
         </footer>
+
+    </div>
+
+    <!-- IMAGE PREVIEW MODAL -->
+
+    <div class="preview-modal" id="previewModal" aria-hidden="true">
+
+        <div class="preview-modal-backdrop" id="previewModalBackdrop"></div>
+
+        <div class="preview-modal-content" role="dialog" aria-modal="true" aria-labelledby="previewModalTitle">
+
+            <div class="preview-modal-header">
+
+                <div class="preview-modal-info">
+
+                    <h3 id="previewModalTitle">Image Preview</h3>
+
+                    <span id="previewModalMeta"></span>
+
+                </div>
+
+                <div class="preview-modal-actions">
+
+                    <button type="button" class="preview-modal-compare" id="previewModalCompare">
+
+                        <i class="fa-solid fa-code-compare"></i>
+
+                        <span>Original</span>
+
+                    </button>
+
+                    <button type="button" class="preview-modal-download" id="previewModalDownload">
+
+                        <i class="fa-solid fa-download"></i>
+
+                        <span>Download</span>
+
+                    </button>
+
+                    <button type="button" class="preview-modal-close" id="previewModalClose" aria-label="Close preview">
+
+                        <i class="fa-solid fa-xmark"></i>
+
+                    </button>
+
+                </div>
+
+            </div>
+
+            <div class="preview-modal-body">
+
+                <img id="previewModalImg" src="" alt="Full Image Preview">
+
+            </div>
+
+        </div>
 
     </div>
 
@@ -345,6 +470,10 @@
     <script src="js/ui.js"></script>
 
     <script src="js/dragdrop.js"></script>
+
+    <script src="js/bgremover.js"></script>
+
+    <script src="js/enhancer.js"></script>
 
     <script src="js/converter.js"></script>
 
